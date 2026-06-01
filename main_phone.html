@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>📍 Main Phone</title>
+  <style>
+    body { font-family: sans-serif; text-align: center; padding: 40px 20px; background: #111; color: #fff; }
+    h2 { color: #00e676; }
+    #status { font-size: 1.1em; margin: 20px 0; padding: 12px; background: #222; border-radius: 8px; }
+    #binid { word-break: break-all; background: #1a1a2e; padding: 12px; border-radius: 8px; color: #90caf9; font-size: 0.95em; margin: 10px 0; }
+    button { background: #00e676; color: #000; border: none; padding: 14px 28px; border-radius: 8px; font-size: 1em; font-weight: bold; cursor: pointer; margin-top: 10px; }
+    button:disabled { background: #555; color: #999; cursor: not-allowed; }
+    .dot { display: inline-block; width: 10px; height: 10px; background: #00e676; border-radius: 50%; animation: pulse 1.5s infinite; margin-right: 6px; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  </style>
+</head>
+<body>
+  <h2>📍 Main Phone Tracker</h2>
+  <p>Open this on your <strong>Huawei (main phone)</strong>.<br>Tap Start — keep this page open.</p>
+
+  <div id="status">Tap Start to begin tracking.</div>
+  <div id="binid"></div>
+
+  <button id="btn" onclick="startTracking()">▶ Start Tracking</button>
+
+  <script>
+    const API_KEY = '$2a$10$wKbGBVJGbNQbXh.p3yVuLeJmVHkJk8hTkRBbmDYrXs4hPkOQlHmLa';
+    let binId = localStorage.getItem('locBinId');
+    let interval = null;
+
+    async function createBin(lat, lon) {
+      const res = await fetch('https://api.jsonbin.io/v3/b', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Master-Key': API_KEY,
+          'X-Bin-Name': 'phone-locator'
+        },
+        body: JSON.stringify({ lat, lon, updated: new Date().toISOString() })
+      });
+      const data = await res.json();
+      return data.metadata.id;
+    }
+
+    async function updateBin(lat, lon) {
+      await fetch(`https://api.jsonbin.io/v3/b/${binId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Master-Key': API_KEY
+        },
+        body: JSON.stringify({ lat, lon, updated: new Date().toISOString() })
+      });
+    }
+
+    async function sendLocation(lat, lon) {
+      if (!binId) {
+        binId = await createBin(lat, lon);
+        localStorage.setItem('locBinId', binId);
+      } else {
+        await updateBin(lat, lon);
+      }
+      document.getElementById('binid').innerHTML =
+        `📋 Your Bin ID (send this to second phone):<br><strong>${binId}</strong>`;
+      document.getElementById('status').innerHTML =
+        `<span class="dot"></span>Live — last sent: ${new Date().toLocaleTimeString()}<br>Lat: ${lat.toFixed(5)}, Lon: ${lon.toFixed(5)}`;
+    }
+
+    function startTracking() {
+      const btn = document.getElementById('btn');
+      btn.disabled = true;
+      btn.textContent = '🟢 Tracking...';
+      document.getElementById('status').textContent = 'Getting location...';
+
+      navigator.geolocation.getCurrentPosition(async pos => {
+        await sendLocation(pos.coords.latitude, pos.coords.longitude);
+        interval = setInterval(() => {
+          navigator.geolocation.getCurrentPosition(
+            p => sendLocation(p.coords.latitude, p.coords.longitude),
+            e => document.getElementById('status').textContent = '⚠️ GPS error: ' + e.message,
+            { enableHighAccuracy: true }
+          );
+        }, 10000); // every 10 seconds
+      }, err => {
+        document.getElementById('status').textContent = '❌ ' + err.message;
+        btn.disabled = false;
+        btn.textContent = '▶ Start Tracking';
+      }, { enableHighAccuracy: true });
+    }
+  </script>
+</body>
+</html>
